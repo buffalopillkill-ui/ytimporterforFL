@@ -1,0 +1,39 @@
+name: Build VST3
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Bundle yt-dlp and ffmpeg into the plugin
+        shell: pwsh
+        run: |
+          $dest = "build/YTImporter_artefacts/Release/VST3/YT Importer.vst3/Contents/x86_64-win"
+          if (!(Test-Path $dest)) { Get-ChildItem -Recurse build/YTImporter_artefacts | Select-Object FullName; throw "Plugin folder not found: $dest" }
+          $ProgressPreference = "SilentlyContinue"
+          New-Item -ItemType Directory -Force -Path tools | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile tools/yt-dlp.exe
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg
+          $ff = Get-ChildItem -Recurse -Path ffmpeg -Filter ffmpeg.exe | Select-Object -First 1
+          Copy-Item $ff.FullName tools/ffmpeg.exe
+          Copy-Item tools/yt-dlp.exe $dest
+          Copy-Item tools/ffmpeg.exe $dest
+          Get-ChildItem $dest | Select-Object Name, Length
+
+      - name: Upload plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: YTImporter-VST3
+          path: build/YTImporter_artefacts/Release/VST3
